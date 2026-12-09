@@ -188,6 +188,7 @@ async function launch(inspect) {
       assert.equal(await calls(), 0);
       await search('run');
       await ui('document.querySelector("details[data-disclosure=more] > summary").click()');
+      assert((await ui('document.querySelectorAll(".sense").length')) >= 6, 'render every run definition group');
       assert(await ui('[...document.querySelectorAll(".sense")].every(el=>el.getBoundingClientRect().height>0)'));
       await screenshot('full-offline-run');
       check('six polysemous words retain all definition groups; expanded meanings are visible with zero cloud calls');
@@ -237,6 +238,11 @@ async function launch(inspect) {
         await search('deciphor');
         assert(await ui('Boolean(document.querySelector("[data-spelling=decipher]"))'));
         await screenshot('spelling-' + language);
+        const before = await calls();
+        await ui('document.querySelector("[data-spelling=decipher]").click()');
+        await until(() => ui('state.result?.query==="decipher" && state.result.translationEngine==="offline"'), 'Localized suggestion did not open offline');
+        await pause(400);
+        assert.equal(await calls(), before, 'localized suggestion must not query cloud');
       }
       check('spelling suggestions render and remain clickable in Chinese, English and Japanese');
       const beforeFailure = await calls();

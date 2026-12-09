@@ -1,5 +1,7 @@
 # Windows release verification
 
+On 2026-12-09, the [actual v1.5.0 package passed all 12 check groups on both runners](https://github.com/jayson-sheyue/fuci/actions/runs/48256513442). Both reported `win32/x64`, Electron 44.7.0 and SQLite 3.53.4. Spelling suggestions took 8–38 ms in that run; this is a hosted-runner observation, not a latency guarantee for every PC.
+
 The [Verify Windows release workflow](https://github.com/jayson-sheyue/fuci/actions/workflows/verify-windows-release.yml) downloads the existing **v1.5.0** Windows x64 portable ZIP. It checks its pinned SHA-256 and runs the packaged `Fuci.exe` on Windows Server 2022 and Windows Server 2025 runners. It does not rebuild or replace the release asset.
 
 The executable is extracted into a path containing spaces and Chinese characters, launched from a different working directory, and given a fresh synthetic profile. A temporary Windows Firewall rule blocks its outbound network access. No real API key or user account is used. Loopback debugging drives the actual packaged renderer, preload and IPC; temporary main-process instrumentation counts and rejects cloud requests, then stalls one request to check the production deadline.

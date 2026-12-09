@@ -52,6 +52,8 @@
 
 出典・ライセンス・再構築・検証方法は [オフライン辞書の技術資料](docs/offline-dictionary.md) を参照してください。
 
+Windows Server 2022 / 2025 で正式配布版のオフライン辞書とスペル候補を検証済みです。[Windows 検証記録](docs/windows-verification.md) を参照してください。
+
 ---
 
 ## 画面で見る機能紹介

@@ -52,6 +52,8 @@
 
 来源、许可、可重建导入命令和验证方法见 [离线词典说明](docs/offline-dictionary.md)。
 
+已在 Windows Server 2022 / 2025 上用正式发行包验证离线词库和拼写建议，检查过程见 [Windows 验证记录](docs/windows-verification.md)。
+
 ---
 
 ## 看一眼就知道它做什么

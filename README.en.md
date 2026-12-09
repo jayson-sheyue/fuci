@@ -52,6 +52,8 @@ Offline coverage is limited to English→Chinese dictionary hits. Other directio
 
 See [dictionary provenance, license, rebuild and verification](docs/offline-dictionary.md) for technical details.
 
+The released executable's offline dictionary and spelling suggestions have been checked on Windows Server 2022 / 2025. See the [Windows verification record](docs/windows-verification.md).
+
 ---
 
 ## What It Does at a Glance
