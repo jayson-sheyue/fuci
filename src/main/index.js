@@ -4,7 +4,7 @@ const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMa
 const fs = require('fs');
 const path = require('path');
 const { explainGcpError } = require('./errors');
-const { lookup, testConnection, clearAuth, configureLookupCache, flushLookupCache } = require('./gcp');
+const { lookup, lookupLocal, testConnection, clearAuth, configureLookupCache, flushLookupCache } = require('./gcp');
 const { checkForUpdate, applyUpdate } = require('./update');
 const { normalizePair } = require('./classify');
 const { synthesize } = require('./tts');
@@ -552,6 +552,11 @@ function registerIpc() {
     return { ok: true, settings: publicSettings(next) };
   });
 
+  ipcMain.handle('lookup:local', (_event, payload) => {
+    const text = typeof payload?.text === 'string' ? payload.text : '';
+    return lookupLocal(text, currentSettings());
+  });
+
   ipcMain.handle('lookup', async (event, payload) => {
     const text = typeof payload?.text === 'string' ? payload.text : '';
     const id = payload?.id;
@@ -568,6 +573,7 @@ function registerIpc() {
     }, 45000);
     try {
       return await lookup(text, currentSettings(), {
+        forceCloud: payload?.forceCloud === true,
         signal: controller.signal,
         onProgress: (result) => {
           if (lookupJob?.id !== id || !win || win.isDestroyed()) return;

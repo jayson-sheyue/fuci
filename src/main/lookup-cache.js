@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 
 const MAX_ENTRIES = 400;
-const VERSION = 3;
+// v3 folded English case and stored truncated AI entries. Do not reuse those results.
+const VERSION = 4;
 
 const entries = new Map();
 let filePath = '';
@@ -28,7 +29,7 @@ function cacheScope(settings) {
 }
 
 function entryKey(settings, kind, lang, text) {
-  const normalized = lang === 'en' ? text.toLowerCase() : text;
+  const normalized = text;
   const parts = [...scopeParts(settings), kind, lang, normalized];
   if (kind === 'sentence') parts.push('chunks');
   return {
@@ -118,11 +119,11 @@ function read(settings, kind, lang, text) {
 
 function find(settings, text) {
   const scope = cacheScope(settings);
-  const needle = String(text || '').toLowerCase();
+  const needle = String(text || '');
   let matchKey = '';
   for (const [key, item] of entries) {
     if (item.scope !== scope) continue;
-    if (item.text.toLowerCase() !== needle) continue;
+    if (item.text !== needle) continue;
     matchKey = key;
   }
   return matchKey ? touch(matchKey) : null;

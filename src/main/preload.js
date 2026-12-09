@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('fuci', {
+  lookupLocal: (payload) => ipcRenderer.invoke('lookup:local', payload),
   lookup: (payload) => ipcRenderer.invoke('lookup', payload),
   bootstrap: () => ipcRenderer.invoke('bootstrap'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),

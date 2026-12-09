@@ -1,6 +1,6 @@
 # 浮词 (Fuci)
 
-> **中文** — 查一个词，不该离开正在读的这一页。**[快速上手 ↓](#保姆级上手教程)** · **[macOS 下载 (.dmg)](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-arm64.dmg)** · **[Windows 下载 (.zip)](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-win-x64.zip)**
+> **中文** — 查一个词，不该离开正在读的这一页。**[快速上手 ↓](#保姆级上手教程)** · **[macOS 下载 (.dmg)](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-arm64.dmg)** · **[Windows 下载 (.zip)](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-win-x64.zip)**
 >
 > **English** — One word should not make you leave the page. **[Read in English →](README.en.md)**
 >
@@ -26,6 +26,31 @@
   - **GCP 满血模式（进阶完整体验）**：结合 `Cloud Translation API`（极速译文）、`Vertex AI Gemini`（深度词条与断句）与 `Cloud Text-to-Speech`（自然语音朗读）。两种凭证可在设置里并存，顶部一键切换路由。
 - **本机极速缓存，隐私安全**
   - 查过的完整单词和句子会自动记在这台 Mac 上（保留最近约 400 条）。同一页里再遇到同一个词，直接秒开，不用再等网络请求。所有项目 ID、API Key、登录令牌与查词缓存**仅保存在你的 Mac 本机**。
+
+---
+
+## v1.5.0：先出离线释义，再补 AI
+
+> v1.5.0 新增英中离线词库、本地拼写建议和渐进查询。下载页首安装包即可使用，基础英中查词无需账号。
+
+英→中内置 **770,611 条 ECDICT 词条**，无需账号和网络即可查询词库收录的中文释义、音标及词形变化。离线库约 **89 MiB**，随应用资源提供，不在首次查词时联网下载。
+
+- 输入后即时查询本地词库，仅云端补充等待输入停稳；每次输入变化立即废弃旧请求。配置云端账号后，AI 解释与例句会出现在单独的折叠区。**12 秒**内未完成时保留已有内容，并提示重试。
+- 不再按两个词性、每词性两个义项截断。首屏展示前四个释义分组，其余可展开；顶部明确标注为摘要，保留词库原有分组，不把近义词强行拆成多个义项。
+- `chile/Chile`、`us/US`、`may/May`、`turkey/Turkey` 分开校订，提供相关词条跳转；缓存也区分大小写，旧的混淆缓存会自动失效。
+- 单词查询不再等待额外音标补全请求；响应中缺少的读音可留空，点小喇叭时才请求语音。朗读仍需云端账号和网络。
+
+![本地英中离线词典](docs/offline-lookup.png)
+
+**本地拼写建议**：英→中输入未命中的单个英文词时，会从内置词库查找相近拼写。例如输入 `deciphor`，提示“你是不是想查 decipher”；点击 `decipher` 直接显示离线释义，不请求云端。有候选时，停留或按回车都不会自动发送原输入；需要继续查原拼写，可点击“仍查询原文”。已收录的词不会被擅自改写。支持 `akknowleage → acknowledge` 这类词头也有错误的两处拼写问题；云端返回相近词形时也提供可点击的离线查询提示。
+
+![本地拼写建议](docs/spelling-suggestions.png)
+
+![拼错词到离线释义的实际操作关键帧](docs/offline-spelling.gif)
+
+离线覆盖仅限英→中词库命中内容；其他方向、未收录内容、句子翻译和 AI 补充仍需云端。离线中文为简体，选择繁体时会明确提示，AI 按所选字体输出。词库并非穷尽所有词义，AI 内容也可能有误。词库英英原文独立显示，不与中文义项强行一一对应。
+
+来源、许可、可重建导入命令和验证方法见 [离线词典说明](docs/offline-dictionary.md)。
 
 ---
 
@@ -73,10 +98,10 @@
 
 ### 第一步：下载与安装
 
-在 [GitHub Releases 发布页](https://github.com/jayson-sheyue/fuci/releases/tag/v1.4.5) 选择对应系统的最新安装包：
+在 [GitHub Releases 发布页](https://github.com/jayson-sheyue/fuci/releases/tag/v1.5.0) 选择对应系统的最新安装包：
 
 #### 🍎 macOS（Apple 芯片 M1 / M2 / M3 / M4，`arm64`）
-1. **[点击下载 fuci-1.4.5-arm64.dmg](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-arm64.dmg)**
+1. **[点击下载 fuci-1.5.0-arm64.dmg](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-arm64.dmg)**
 2. 双击打开下载好的 `.dmg` 文件，将 **「浮词」** 拖进 **「应用程序（Applications）」** 文件夹。
 3. **首次打开必看（解决 macOS 未公证弹窗）**：
    从浏览器下载的开源安装包没有苹果商业公证。第一次打开如果弹出 `“浮词” Not Opened（未打开“浮词”）`，请先点 **Done（完成）**（**切勿**点 Move to Trash / 移到废纸篓），然后任选以下一种方式解除限制：
@@ -88,7 +113,7 @@
    - **方式 B（系统设置点选）**：点 Done 之后，打开 Mac「系统设置 → 隐私与安全性」，滑到下方「安全性」一栏，点击 **「仍要打开（Open Anyway）」**。
 
 #### 🪟 Windows（Windows 10 / 11 64 位，`x64` 免安装绿色版）
-1. **[点击下载 fuci-1.4.5-win-x64.zip](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-win-x64.zip)**
+1. **[点击下载 fuci-1.5.0-win-x64.zip](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-win-x64.zip)**
 2. 将压缩包完整解压到任意目录（如 `D:\Apps\Fuci-win32-x64`）。
 3. 双击目录中的 **`Fuci.exe`** 即可直接启动（若弹出 Windows SmartScreen 提示，点击「更多信息 → 仍要运行」即可；建议搭配下方的 **AI Studio 轻量模式** 使用，开箱即用）。
 
@@ -96,7 +121,7 @@
 
 ### 第二步：配置查词账号（两种模式任选其一）
 
-浮词本身不包含任何内置账号或密钥。你可以根据自己的情况，在 **AI Studio 轻量模式** 和 **GCP 满血模式** 中任选一条路（也可以两条都填，在设置里随时切换）：
+英→中离线查词可跳过这一步。需要 AI 补充、句子翻译、其他语言方向或朗读时再配置账号。浮词本身不包含任何内置账号或密钥。你可以根据自己的情况，在 **AI Studio 轻量模式** 和 **GCP 满血模式** 中任选一条路（也可以两条都填，在设置里随时切换）：
 
 | 对比维度 | 路线 1：AI Studio 轻量模式（推荐新手） | 路线 2：GCP 满血模式（进阶完整体验） |
 | :--- | :--- | :--- |

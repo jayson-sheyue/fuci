@@ -317,5 +317,5 @@ test('Lite mode dictionaryPrompt instructs Gemini to reconstruct scrambled Chine
     pair: 'zh-en',
   });
   assert.equal(res.translation, 'eat apples');
-  assert.equal(callCount, 3); // 1 defineWord + target IPA readings (no hidden geminiTranslate)
+  assert.equal(callCount, 1); // Dictionary only: no hidden translation or pronunciation fan-out.
 });

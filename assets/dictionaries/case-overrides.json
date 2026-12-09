@@ -1,0 +1,10 @@
+{
+  "Chile": { "phonetic": "/ˈtʃɪli/", "pos": "prop.n.", "posZh": "专有名词", "gloss": "智利（南美洲国家）" },
+  "chile": { "phonetic": "/ˈtʃɪli/", "pos": "n.", "posZh": "名词", "gloss": "辣椒（chili 的另一种拼写）" },
+  "US": { "phonetic": "/ˌjuː ˈes/", "pos": "abbr.", "posZh": "缩写", "gloss": "美国（United States）" },
+  "us": { "phonetic": "/ʌs/", "pos": "pron.", "posZh": "代词", "gloss": "我们（we 的宾格）" },
+  "May": { "phonetic": "/meɪ/", "pos": "prop.n.", "posZh": "专有名词", "gloss": "五月；梅（人名）" },
+  "may": { "phonetic": "/meɪ/", "pos": "modal v.", "posZh": "情态动词", "gloss": "可能，也许；可以（表示许可）；但愿（表示祝愿）" },
+  "Turkey": { "phonetic": "/ˈtɜːki/", "pos": "prop.n.", "posZh": "专有名词", "gloss": "土耳其（国家）" },
+  "turkey": { "phonetic": "/ˈtɜːki/", "pos": "n.", "posZh": "名词", "gloss": "火鸡；火鸡肉；失败的作品或事情（非正式用法）" }
+}

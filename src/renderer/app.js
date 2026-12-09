@@ -187,11 +187,17 @@ function syncChrome() {
   shell.classList.toggle('is-loading', state.mode === 'loading');
 }
 
-function showBoard(html) {
+function showBoard(html, preserve = false) {
+  const openSections = preserve ? [...boardBody.querySelectorAll('details[open][data-disclosure]')].map(el => el.dataset.disclosure) : [];
+  const scrollTop = preserve ? boardBody.scrollTop : 0;
   stopSpeech();
   const wasHidden = board.hidden;
   board.hidden = false;
   boardBody.innerHTML = html;
+  for (const details of boardBody.querySelectorAll('details[data-disclosure]')) {
+    details.open = openSections.includes(details.dataset.disclosure);
+  }
+  boardBody.scrollTop = scrollTop;
   bindBoard();
   if (wasHidden) {
     board.classList.remove('rise');
@@ -263,13 +269,15 @@ function tokensHtml(tokens, lang) {
 }
 
 function footerText(result) {
+  if (result?.translationEngine === 'gemini-word') return t('footerGeminiOnlyWord');
+  if (result?.translationEngine === 'offline') return esc(t('footerOffline', { source: result.dictionary.source === 'ECDICT' ? 'ECDICT' : t('caseCorrections') }));
   if (result?.translationEngine === 'gemini-key') {
     return result.kind === 'sentence' ? t('footerKeySentence') : t('footerKeyWord');
   }
   if (result?.translationEngine === 'gemini') {
     return result.kind === 'sentence' ? t('footerGeminiSentence') : t('footerGeminiWord');
   }
-  if (result?.kind === 'sentence') return t('footerCloud');
+  if (result?.kind === 'sentence' || !result?.dictionary) return t('footerCloud');
   return t('footerBoth');
 }
 
@@ -375,7 +383,7 @@ function dictHtml(result) {
   const target = result.targetLanguage;
   const speakable = (lang) => lang === 'en' || lang === 'ja';
   const senseCount = dictionary.entries.reduce((sum, entry) => sum + entry.senses.length, 0);
-  return dictionary.entries.map((entry) => {
+  const renderEntries = (entries) => entries.map((entry) => {
     const senses = entry.senses.map((sense) => {
       const showGloss = senseCount > 1 || !sameText(sense.glossZh, result.translation);
       const glossParts = annotationParts(sense.glossZh, speakable(target) ? sense.glossTargetReading : '', target);
@@ -411,6 +419,36 @@ function dictHtml(result) {
       </section>
     `;
   }).join('');
+  const first = [];
+  const rest = [];
+  let remaining = 4;
+  for (const entry of dictionary.entries) {
+    const visible = entry.senses.slice(0, remaining);
+    const hidden = entry.senses.slice(remaining);
+    if (visible.length) first.push({ ...entry, senses: visible });
+    if (hidden.length) rest.push({ ...entry, senses: hidden });
+    remaining -= visible.length;
+  }
+  const more = rest.length ? `<details class="dictionary-more" data-disclosure="${result.aiSection ? 'ai-' : ''}more">
+    <summary>${esc(t('moreSenses', { count: senseCount - 4 }))}</summary>${renderEntries(rest)}</details>` : '';
+  const original = dictionary.definitionText ? `<details class="dictionary-more" data-disclosure="source-english">
+    <summary>${esc(t('sourceEnglish'))}</summary><p class="pending">${esc(t('sourceEnglishHint'))}</p>
+    <p class="source-definitions">${esc(dictionary.definitionText)}</p></details>` : '';
+  return renderEntries(first) + more + original;
+}
+
+function enhancementHtml(result) {
+  const ai = result.aiDictionary?.entries?.length ? `<details class="ai-supplement" data-disclosure="ai">
+    <summary>${esc(t('aiSupplement'))}</summary>${dictHtml({ ...result, dictionary: result.aiDictionary, dictionaryError: '', aiSection: true })}</details>` : '';
+  return `${result.enhancementPending ? `<p class="pending" role="status">${esc(t('enhancementPending'))}</p>` : ''}
+    ${result.enhancementNote ? `<p class="pending" role="status">${esc(result.enhancementNote)}</p>` : ''}${ai}`;
+}
+
+function wordDictionaryHtml(result) {
+  const related = (result.relatedWords || []).map(item => `<button type="button" class="related-word" data-lookup="${esc(item.word)}">${esc(item.word)}${item.gloss ? ` · ${esc(item.gloss)}` : ''}</button>`).join('');
+  return `${dictHtml(result)}${related ? `<p class="related-words">${esc(t('relatedWords'))} ${related}</p>` : ''}
+    ${result.scriptNote ? `<p class="pending">${esc(result.scriptNote)}</p>` : ''}
+    <div class="lookup-enhancement">${enhancementHtml(result)}</div>`;
 }
 
 function monoTag(result) {
@@ -419,16 +457,40 @@ function monoTag(result) {
   return t('enEn');
 }
 
+function lookupSourceHtml(result) {
+  if (result.translationEngine === 'offline') {
+    const count = result.dictionary.entries.reduce((sum, entry) => sum + entry.senses.length, 0);
+    const source = result.dictionary.source === 'ECDICT' ? 'ECDICT' : t('caseCorrections');
+    return `<p class="lookup-source">${esc(t('offlineSourceGroups', { source, count }))}</p>`;
+  }
+  return `<p class="lookup-source">${esc(t(result.offlineMiss ? 'offlineMissCloud' : 'cloudSource'))}</p>`;
+}
+
 function renderResult(result) {
+  const previous = state.result;
+  const preserve = state.mode === 'result' && previous?.query === result.query && previous?.kind === result.kind && boardBody.dataset.resultLocale === locale();
+  boardBody.dataset.resultLocale = locale();
   state.mode = 'result';
   state.result = result;
   syncChrome();
+  const enhancement = boardBody.querySelector('.lookup-enhancement');
+  if (preserve && enhancement && result.translationEngine === 'offline' && previous.translationEngine === 'offline') {
+    // Keep the visible offline DOM, scroll, disclosures and active pronunciation intact.
+    const opened = [...enhancement.querySelectorAll('details[open]')].map(el => el.dataset.disclosure);
+    enhancement.innerHTML = enhancementHtml(result);
+    for (const details of enhancement.querySelectorAll('details')) {
+      details.open = opened.includes(details.dataset.disclosure);
+      details.addEventListener('toggle', reportHeight);
+    }
+    reportHeight();
+    return;
+  }
   const head = result.dictionary?.headword || result.query;
   const headRuby = result.sourceLanguage === 'ja' ? rubyHtml(result.dictionary?.phonetic || '') : '';
   const phonetic = !headRuby && result.dictionary?.phonetic
     ? `<p class="phonetic">${esc(result.dictionary.phonetic)}</p>`
     : '';
-  const lemma = result.dictionary?.lemma && !sameText(result.dictionary.lemma, head)
+  const lemma = result.dictionary?.lemma && !sameText(result.dictionary.lemma, head) && !result.spellingHints?.length
     ? `<p class="lemma">${esc(t('lemma', { word: result.dictionary.lemma }))}</p>`
     : '';
   const longHead = [...head].length > 18 ? ' long' : '';
@@ -456,14 +518,24 @@ function renderResult(result) {
       </div>
       ${tokensHtml(result.tokens, result.sourceLanguage)}
       ${truncated}
+      ${result.enhancementPending ? `<p class="pending" role="status">${esc(t('enhancementPending'))}</p>` : ''}
+      ${result.enhancementNote ? `<p class="pending" role="status">${esc(result.enhancementNote)}</p>` : ''}
       ${result.translationNote ? `<p class="pending">${esc(result.translationNote)}</p>` : ''}
       <p class="foot">${footerText(result)}</p>
-    `);
+    `, preserve);
     return;
   }
   const formLang = result.sourceLanguage === 'en' || result.sourceLanguage === 'ja'
     ? result.sourceLanguage
     : result.targetLanguage;
+  const forms = formsHtml(result.dictionary?.inflections, formLang);
+  const wordForms = result.translationEngine === 'offline' && forms
+    ? `<details class="dictionary-more" data-disclosure="offline-forms"><summary>${esc(t('wordForms'))}</summary>${forms}</details>`
+    : forms;
+  const spellingHint = result.spellingHints?.length ? `<div class="spelling-recovery" role="status">
+    <p>${esc(t('cloudSpellingHint'))}</p>
+    ${result.spellingHints.map(item => `<button type="button" class="spelling-choice" data-spelling="${esc(item.word)}"><strong>${esc(item.word)}</strong><span>${esc(item.gloss)}</span></button>`).join('')}
+    </div>` : '';
   showBoard(`
     <div class="kicker"><strong>${esc(t('word'))}</strong><span>${esc(directionLabel(result))}</span></div>
     <div class="head-row">
@@ -472,6 +544,9 @@ function renderResult(result) {
     </div>
     ${phonetic}
     ${lemma}
+    ${spellingHint}
+    ${lookupSourceHtml(result)}
+    ${result.translationEngine === 'offline' ? `<p class="summary-label">${esc(t('meaningSummary'))}</p>` : ''}
     <div class="translation-row">
       <div class="translation-block">
         <div class="example-line">
@@ -482,25 +557,43 @@ function renderResult(result) {
       </div>
       <button type="button" class="copy" data-copy="${esc(result.translation)}">${esc(t('copy'))}</button>
     </div>
-    ${formsHtml(result.dictionary?.inflections, formLang)}
+    ${wordForms}
     <div class="rule"></div>
-    ${dictHtml(result)}
+    ${wordDictionaryHtml(result)}
     ${truncated}
     ${result.translationNote ? `<p class="pending">${esc(result.translationNote)}</p>` : ''}
     <p class="foot">${footerText(result)}</p>
-  `);
+  `, preserve);
 }
 
-function renderLoading() {
+function renderLoading(message) {
   state.mode = 'loading';
   syncChrome();
   showBoard(`
+    ${message ? `<p class="pending" role="status">${esc(message)}</p>` : ''}
     <div class="skeleton" aria-hidden="true">
       <div class="bar w40"></div>
       <div class="bar w70"></div>
       <div class="bar w90"></div>
     </div>
   `);
+}
+
+function renderSpelling(result) {
+  const preserve = state.mode === 'result' && state.result?.kind === 'spelling' && state.result.query === result.query && boardBody.dataset.resultLocale === locale();
+  state.mode = 'result';
+  state.result = result;
+  if (preserve) return; // The cloud debounce must not replace a focused suggestion button.
+  boardBody.dataset.resultLocale = locale();
+  syncChrome();
+  const choices = result.suggestions.map(item => `<button type="button" class="spelling-choice" data-spelling="${esc(item.word)}">
+    <strong>${esc(item.word)}</strong><span>${esc(item.gloss)}</span></button>`).join('');
+  showBoard(`<div class="kicker"><strong>${esc(t('localSpelling'))}</strong></div>
+    <p class="spelling-original">${esc(result.query)}</p>
+    <p class="spelling-question">${esc(t('didYouMean'))}</p>
+    <div class="spelling-choices">${choices}</div>
+    <p class="pending">${esc(t('spellingLocalHint'))}</p>
+    <button type="button" class="ghost spelling-original-button" data-search-original>${esc(t('searchOriginal', { word: result.query }))}</button>`);
 }
 
 function renderNotice(result) {
@@ -543,15 +636,33 @@ function applyFinal(result) {
   if (result.kind === 'error') return renderError(result);
   if (result.kind === 'setup') return openSettings(result.message, 'account');
   if (result.kind === 'notice') return renderNotice(result);
-  if (result.kind === 'word' || result.kind === 'sentence') return renderResult(result);
+  if (result.kind === 'spelling') {
+    if (state.mode === 'settings') { state.result = result; return; }
+    return renderSpelling(result);
+  }
+  if (result.kind === 'word' || result.kind === 'sentence') {
+    if (state.mode === 'settings') { state.result = result; return; }
+    return renderResult(result);
+  }
 }
 
-async function run(text) {
+async function run(text, { offlineOnly = false, forceCloud = false } = {}) {
   const id = ++req;
+  window.fuci.cancelLookup();
   remember(text);
-  renderLoading();
   try {
-    const result = await window.fuci.lookup({ id, text });
+    const local = await window.fuci.lookupLocal({ text });
+    if (id !== req) return;
+    if (local?.kind === 'spelling' && !forceCloud) return applyFinal(local);
+    if (offlineOnly) {
+      return local?.kind === 'word'
+        ? applyFinal({ ...local, enhancementNote: t('spellingOfflineSelected') })
+        : renderNotice({ message: t('spellingUnavailable') });
+    }
+    const sameLocal = state.mode === 'result' && state.result?.query === text && state.result.translationEngine === 'offline' && boardBody.dataset.resultLocale === locale();
+    if (local?.kind === 'word' && !sameLocal) renderResult(local);
+    else if (!local || local.kind === 'spelling') renderLoading(currentPair() === 'en-zh' && /^[A-Za-z][A-Za-z'-]*$/.test(text) ? t('offlineMissPending') : '');
+    const result = await window.fuci.lookup({ id, text, forceCloud });
     if (id !== req) return;
     applyFinal(result);
   } catch (error) {
@@ -564,18 +675,50 @@ function schedule() {
   clearTimeout(timer);
   syncChrome();
   if (composing) return;
+  // Invalidate the previous query as soon as the input changes, not 320ms later.
+  const id = ++req;
+  window.fuci.cancelLookup();
   const text = input.value.trim();
   if (!text) {
-    req += 1;
-    window.fuci.cancelLookup();
     showIdle();
     return;
   }
+  // Only cloud enhancement waits for typing to settle. Local lookup starts now.
+  window.fuci.lookupLocal({ text }).then(local => {
+    if (id !== req || state.mode === 'settings') return;
+    if (local?.kind === 'spelling') { renderSpelling(local); return; }
+    if (!local) {
+      renderLoading(currentPair() === 'en-zh' && /^[A-Za-z][A-Za-z'-]*$/.test(text) ? t('offlineMissPending') : '');
+      return;
+    }
+    const sameLocal = state.mode === 'result' && state.result?.query === text && state.result.translationEngine === 'offline' && boardBody.dataset.resultLocale === locale();
+    if (!sameLocal) renderResult(local);
+  }).catch(() => {}); // The full lookup below still reports IPC failures.
   timer = setTimeout(() => run(text), 320);
 }
 
 function bindBoard() {
+  for (const details of boardBody.querySelectorAll('details')) details.addEventListener('toggle', reportHeight);
   boardBody.onclick = (event) => {
+    const spelling = event.target.closest('[data-spelling]');
+    if (spelling) {
+      clearTimeout(timer);
+      input.value = spelling.dataset.spelling;
+      run(input.value, { offlineOnly: true });
+      return;
+    }
+    if (event.target.closest('[data-search-original]')) {
+      clearTimeout(timer);
+      run(state.result.query, { forceCloud: true });
+      return;
+    }
+    const related = event.target.closest('[data-lookup]');
+    if (related) {
+      clearTimeout(timer);
+      input.value = related.dataset.lookup;
+      run(input.value);
+      return;
+    }
     const speak = event.target.closest('[data-speak]');
     if (speak) {
       playSpeech(speak);
@@ -863,7 +1006,9 @@ function openSettings(message, page = 'home') {
     stopAuthClock();
     const query = input.value.trim();
     if (languageChanged && query) run(query);
-    else if (state.result && (state.result.kind === 'word' || state.result.kind === 'sentence')) renderResult(state.result);
+    else if (state.result && ['word', 'sentence', 'spelling'].includes(state.result.kind)) {
+      const result = state.result; state.mode = 'idle'; applyFinal(result);
+    }
     else showIdle();
   };
   document.getElementById('check-key').onclick = async () => {
@@ -1120,6 +1265,8 @@ search.addEventListener('submit', (event) => {
 input.addEventListener('compositionstart', () => {
   composing = true;
   clearTimeout(timer);
+  req += 1;
+  window.fuci.cancelLookup();
 });
 input.addEventListener('compositionend', () => {
   composing = false;
@@ -1359,6 +1506,7 @@ orb.addEventListener('dblclick', (event) => {
 });
 
 clearBtn.addEventListener('click', () => {
+  clearTimeout(timer);
   input.value = '';
   req += 1;
   window.fuci.cancelLookup();
@@ -1368,7 +1516,9 @@ clearBtn.addEventListener('click', () => {
 
 gear.addEventListener('click', () => {
   if (state.mode === 'settings') {
-    if (state.result && (state.result.kind === 'word' || state.result.kind === 'sentence')) renderResult(state.result);
+    if (state.result && ['word', 'sentence', 'spelling'].includes(state.result.kind)) {
+      const result = state.result; state.mode = 'idle'; applyFinal(result);
+    }
     else showIdle();
     return;
   }
@@ -1384,7 +1534,9 @@ window.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   event.preventDefault();
   if (state.mode === 'settings') {
-    if (state.result && (state.result.kind === 'word' || state.result.kind === 'sentence')) renderResult(state.result);
+    if (state.result && ['word', 'sentence', 'spelling'].includes(state.result.kind)) {
+      const result = state.result; state.mode = 'idle'; applyFinal(result);
+    }
     else showIdle();
     return;
   }
@@ -1400,7 +1552,10 @@ window.addEventListener('keydown', (event) => {
 
 window.fuci.onProgress(({ id, result }) => {
   if (id !== req || !result) return;
-  if (result.kind === 'word') renderResult(result);
+  if (result.kind === 'word' || result.kind === 'sentence') {
+    if (state.mode === 'settings') state.result = result;
+    else renderResult(result);
+  }
 });
 
 window.fuci.onFocusSearch(() => {
@@ -1907,10 +2062,7 @@ window.fuci.bootstrap().then((boot) => {
   hint.textContent = boot.shortcutLabel || '';
   hint.hidden = !boot.shortcutLabel;
   if (boot.maxBoardHeight) boardBody.style.maxHeight = `${boot.maxBoardHeight}px`;
-  const keyOnly = boot.settings?.engine === 'gemini' || (!String(boot.settings?.projectId || '').trim() && String(boot.settings?.geminiApiKey || '').trim());
-  if (keyOnly) reportHeight();
-  else if (!boot.auth?.signedIn) {
-    openSettings(boot.auth?.expired ? t('setupExpired') : t('setupFresh'), 'account');
-  } else reportHeight();
+  // Basic English→Chinese lookup works without a cloud account.
+  reportHeight();
   applyShot();
 });

@@ -6,6 +6,8 @@ const { accessToken, ensureAccessToken } = require('./oauth');
 const { firstGloss, sanitizeDictionary, sanitizeTokens } = require('./dictionary');
 const { explainGcpError } = require('./errors');
 const lookupCache = require('./lookup-cache');
+const { lookupOffline, suggestOffline } = require('./offline-dictionary');
+const { spellingDistance } = require('./spelling');
 const geminiGateway = require('./gemini-gateway');
 const { usesApiKey } = require('./settings');
 const { tr } = require('../renderer/i18n');
@@ -268,19 +270,20 @@ function dictionaryPrompt(text, lang, settings) {
     `原语言：${from}`,
     `目标语言：${to}`,
     `phonetic：输入词的读音。${readingRule(source)}。`,
+    '保留输入大小写，区分普通词、国家、地名和缩写，例如 chile（辣椒）与 Chile（智利）、us 与 US。不要仅因拼写相同而合并专名与普通词。',
     'lemma：词典原形。与输入词面相同时留空字符串。',
-    `entries：最多两个词性。pos 用原语言的词典缩写，posZh 用${to}写出词性。`,
-    `每个词性最多两个义项。glossZh 用${to}给出该义项的简短译文。glossMono 用${from}解释该义项，一句话。${glossReading}`,
-    `每个义项给一句例句：text 用${from}且包含该词，translation 用${to}。${exampleReading}例句用现代日常说法。`,
+    `entries：按词性列出不同义项，不要为了卡片长度省略词性。pos 用原语言的词典缩写，posZh 用${to}写出词性。`,
+    `覆盖该词不同的现代义项，避免把近义表达重复列为多个义项。glossZh 用${to}给出该义项的简短译文。glossMono 用${from}解释该义项，一句话。${glossReading}`,
+    `主要义项可给一句例句，其余义项的 examples 可以为空数组。text 用${from}且包含该词，translation 用${to}。${exampleReading}例句用现代日常说法。`,
     `inflections：给出这个词在${langName(inflect, settings)}里的形态变化，最多 6 项。英语动词依次为原形、第三人称单数、现在分词、过去式、过去分词；名词为单数、复数；形容词为原级、比较级、最高级。日语动词依次为辞書形、ます形、て形、た形、ない形。中文没有词形变化时用空数组。label 用${to}，form 用${langName(inflect, settings)}，reading 是 form 的读音。`,
-    '只写现代常用义项。不要收入隐语、古义或极冷僻的用法。',
+    '优先常用义，也列出有把握的其他现代义项并标注领域或用法。不确定的含义不要编造。',
     '如果输入是语序打乱的文字、多个词的组合或非固定搭配，仍需按还原后的本意或字面意思在 entries 中给出目标语译文与释义（不要将 entries 留空），并在 note 中用中文简短说明；只有完全无法识别的纯符号乱码才将 entries 置为空数组。',
     '不要编造明显不存在的读音。专有名词和常见缩写可以收录。',
   ].join('\n');
 }
 
 function dictionaryBody(text, lang, settings, { schema, thinking }) {
-  const generationConfig = { maxOutputTokens: 4096 };
+  const generationConfig = { maxOutputTokens: 8192 };
   if (schema) {
     generationConfig.responseMimeType = 'application/json';
     generationConfig.responseSchema = DICTIONARY_SCHEMA;
@@ -391,43 +394,6 @@ function canSpeak(lang) {
   return lang === 'en' || lang === 'ja';
 }
 
-async function fillReadings(settings, token, dictionary, source, target, signal) {
-  if (!dictionary) return;
-  const jobs = [];
-  for (const entry of dictionary.entries || []) {
-    for (const sense of entry.senses || []) {
-      if (canSpeak(source) && !sense.glossReading) {
-        jobs.push(pronounce(settings, token, sense.glossMono, source, signal).then((reading) => {
-          sense.glossReading = reading;
-        }));
-      }
-      if (canSpeak(target) && !sense.glossTargetReading) {
-        jobs.push(pronounce(settings, token, sense.glossZh, target, signal).then((reading) => {
-          sense.glossTargetReading = reading;
-        }));
-      }
-      for (const example of sense.examples || []) {
-        if (canSpeak(source) && !example.reading) {
-          jobs.push(pronounce(settings, token, example.text, source, signal).then((reading) => {
-            example.reading = reading;
-          }));
-        }
-        if (canSpeak(target) && !example.translationReading) {
-          jobs.push(pronounce(settings, token, example.translation, target, signal).then((reading) => {
-            example.translationReading = reading;
-          }));
-        }
-      }
-    }
-  }
-  if (canSpeak(source) && !dictionary.phonetic) {
-    jobs.push(pronounce(settings, token, dictionary.headword, source, signal).then((reading) => {
-      dictionary.phonetic = reading;
-    }));
-  }
-  await Promise.all(jobs);
-}
-
 async function geminiTranslate(settings, token, text, source, signal) {
   const target = outputLanguage(settings);
   const prompt = `把下面的文本翻译成${target.name}。如果输入语序打乱、包含错别字或是非固定搭配，请还原其最可能表达的本意或按字面意思直接翻译，绝不要拒绝翻译或解释原因。只输出译文本身，不要加引号或解释。\n\n${text}`;
@@ -530,7 +496,7 @@ async function analyzeSentence(settings, token, text, lang, signal) {
   throw lastError;
 }
 
-async function lookup(text, settings, { signal, onProgress } = {}) {
+async function cloudLookup(text, settings, { signal, onProgress } = {}) {
   const original = String(text || '').trim();
   if (!original) return { kind: 'empty' };
   const keyMode = usesApiKey(settings);
@@ -568,18 +534,16 @@ async function lookup(text, settings, { signal, onProgress } = {}) {
 
   if (kind !== 'word') {
     const sourceReading = canSpeak(lang)
-      ? pronounce(scoped, token, clipped.text, lang, signal)
+      ? pronounce(scoped, token, clipped.text, lang, signal).catch(() => '')
       : Promise.resolve('');
-    const analysis = analyzeSentence(scoped, token, clipped.text, lang, signal).catch((error) => {
-      if (error.name === 'AbortError') throw error;
-      return [];
-    });
+    const analysis = analyzeSentence(scoped, token, clipped.text, lang, signal).catch(() => []);
     const translated = keyMode
       ? {
         translation: await geminiTranslate(scoped, token, clipped.text, lang, signal),
         translationEngine: 'gemini-key',
       }
       : await translateOrFallback(scoped, token, clipped.text, lang, signal);
+    onProgress?.({ ...base, kind: 'sentence', ...translated, reading: '', translationReading: '', tokens: [], enhancementPending: true });
     const translationReading = canSpeak(targetLanguage)
       ? await pronounce(scoped, token, translated.translation, targetLanguage, signal)
       : '';
@@ -590,6 +554,7 @@ async function lookup(text, settings, { signal, onProgress } = {}) {
     const cacheSentence = keyMode
       ? Boolean(translated.translation && tokens.length && readingReady)
       : translated.translationEngine === 'cloud-translation' && readingReady && tokens.length;
+    throwIfAborted(signal);
     if (cacheSentence) remember(scoped, kind, lang, clipped.text, result);
     return result;
   }
@@ -600,7 +565,6 @@ async function lookup(text, settings, { signal, onProgress } = {}) {
   let dictionary = null;
   let dictionaryError = null;
   let cloudTranslation = '';
-  let translationReadingPromise = Promise.resolve('');
 
   if (keyMode) {
     try {
@@ -614,9 +578,6 @@ async function lookup(text, settings, { signal, onProgress } = {}) {
     if (!translation && !dictionary) {
       throw dictionaryError || new Error(tr('errNoResult'));
     }
-    if (canSpeak(targetLanguage) && translation) {
-      translationReadingPromise = pronounce(scoped, token, translation, targetLanguage, signal);
-    }
   } else {
     const translatedPromise = translateText(scoped, token, clipped.text, lang, signal)
       .then((value) => ({ translation: value }))
@@ -624,27 +585,27 @@ async function lookup(text, settings, { signal, onProgress } = {}) {
     const dictionaryPromise = defineWord(scoped, token, clipped.text, lang, signal)
       .then((value) => ({ dictionary: value }))
       .catch((error) => {
-        if (error.name === 'AbortError') throw error;
         return { dictionaryError: error };
       });
-    const translated = await translatedPromise;
+    const first = await Promise.race([translatedPromise, dictionaryPromise]);
+    throwIfAborted(signal);
+    let translated = first;
+    let defined;
+    if ('dictionary' in first && firstGloss(first.dictionary)) {
+      // A ready dictionary is sufficient; a slow translation service must not hold it back.
+      defined = first;
+      translated = {};
+    } else if ('dictionaryError' in first || 'dictionary' in first) {
+      defined = first;
+      translated = await translatedPromise;
+    } else {
+      if (first.translation) onProgress?.({ ...base, kind: 'word', translation: first.translation,
+        dictionary: null, dictionaryPending: true });
+      defined = await dictionaryPromise;
+    }
     throwIfAborted(signal);
     translation = translated.translation || '';
     cloudTranslation = translation;
-    if (canSpeak(targetLanguage) && translation) {
-      translationReadingPromise = pronounce(scoped, token, translation, targetLanguage, signal);
-    }
-    if (translation) {
-      onProgress?.({
-        ...base,
-        kind: 'word',
-        translation,
-        dictionary: null,
-        dictionaryPending: true,
-      });
-    }
-    const defined = await dictionaryPromise;
-    throwIfAborted(signal);
     dictionary = defined.dictionary || null;
     dictionaryError = defined.dictionaryError || null;
     if (!translation && translated.translationError) {
@@ -656,20 +617,20 @@ async function lookup(text, settings, { signal, onProgress } = {}) {
         translation = firstGloss(dictionary);
       }
     }
-    if (translation && !cloudTranslation && canSpeak(targetLanguage)) {
-      translationReadingPromise = pronounce(scoped, token, translation, targetLanguage, signal);
-    }
     if (!translation && !dictionary) {
       throw dictionaryError || translated.translationError || new Error(tr('errNoResult'));
     }
   }
 
-  await fillReadings(scoped, token, dictionary, lang, targetLanguage, signal);
-  let translationReading = await translationReadingPromise;
+  translation = firstGloss(dictionary) || translation;
+  if (firstGloss(dictionary) && !keyMode) translationEngine = 'gemini-word';
+
+  // Readings included in the dictionary response are optional. Never fan out
+  // extra pronunciation requests before showing a usable word entry.
   const firstSense = dictionary?.entries?.[0]?.senses?.[0];
-  if (!translationReading && firstSense?.glossTargetReading && (!cloudTranslation || sameReadingText(firstSense.glossZh, translation))) {
-    translationReading = firstSense.glossTargetReading;
-  }
+  const translationReading = !cloudTranslation || sameReadingText(firstSense?.glossZh, translation)
+    ? firstSense?.glossTargetReading || ''
+    : '';
 
   const result = {
     ...base,
@@ -682,8 +643,113 @@ async function lookup(text, settings, { signal, onProgress } = {}) {
     dictionaryPending: false,
     dictionaryError: dictionaryError ? explainGcpError(dictionaryError).message : '',
   };
+  throwIfAborted(signal);
   if (!dictionaryError) remember(scoped, kind, lang, clipped.text, result);
   return result;
+}
+
+function lookupLocal(text, settings) {
+  const original = String(text || '').trim();
+  if (!original) return null;
+  const clipped = clip(original, 800);
+  const scoped = { ...settings, pair: normalizePair(settings.pair, settings) };
+  const { source: lang, target: targetLanguage } = pairEnds(scoped);
+  const kind = classify(clipped.text, lang);
+  const local = kind === 'word' && lang === 'en' && targetLanguage === 'zh'
+    ? lookupOffline(clipped.text) : null;
+  if (!local && kind === 'word' && lang === 'en' && targetLanguage === 'zh') {
+    const suggestions = suggestOffline(clipped.text);
+    if (suggestions.length) return { kind: 'spelling', query: original, suggestions };
+  }
+  return local ? {
+    query: original, sourceLanguage: lang, sourceLanguageLabel: languageLabel(lang),
+    targetLanguage, kind: 'word', truncated: clipped.truncated, pinned: false,
+    // Compact header only; every original definition remains in the dictionary below.
+    translation: firstGloss(local).split(/[,，;；]/).map(value => value.trim()).slice(0, 3).join('；'), translationEngine: 'offline', dictionary: local,
+    relatedWords: local.relatedWords || [], dictionaryPending: false,
+    scriptNote: settings.target === 'zh-TW' ? tr('offlineSimplified') : '',
+  } : null;
+}
+
+function withCloudSpellingHint(result) {
+  if (!result.offlineMiss || !/^[A-Za-z]{3,32}$/.test(result.query || '')) return result;
+  const hints = new Map();
+  for (const candidate of [result.dictionary?.lemma, result.dictionary?.headword]) {
+    if (!/^[A-Za-z]{3,32}$/.test(candidate || '')) continue;
+    const distance = spellingDistance(result.query.toLowerCase(), candidate.toLowerCase(), 3);
+    if (distance < 1 || distance > 3) continue;
+    const local = lookupOffline(candidate);
+    if (local) hints.set(local.headword, { word: local.headword, gloss: firstGloss(local) });
+  }
+  return hints.size ? { ...result, spellingHints: [...hints.values()] } : result;
+}
+
+// Bound the cloud portion independently of the immediately available dictionary.
+// A timed-out or canceled task may never publish progress or populate the cache.
+async function lookup(text, settings, { signal, onProgress, timeoutMs = 12000, forceCloud = false } = {}) {
+  throwIfAborted(signal);
+  const original = String(text || '').trim();
+  if (!original) return { kind: 'empty' };
+  const clipped = clip(original, 800);
+  const scoped = { ...settings, pair: normalizePair(settings.pair, settings), engine: usesApiKey(settings) ? 'gemini' : 'gcp' };
+  const { source: lang, target: targetLanguage } = pairEnds(scoped);
+  const kind = classify(clipped.text, lang);
+  const local = lookupLocal(original, scoped);
+  // Suggestions take precedence over old AI caches and account setup. The caller
+  // must explicitly request the original spelling before any cloud work begins.
+  if (local?.kind === 'spelling' && !forceCloud) return local;
+  const offline = local?.kind === 'word' ? local : null;
+  const combine = (remote, pending = false) => offline ? {
+    ...offline, aiDictionary: remote?.dictionary || null,
+    enhancementPending: pending, enhancementNote: remote?.dictionaryError || '',
+  } : withCloudSpellingHint({ ...remote, offlineMiss: kind === 'word' && lang === 'en' && targetLanguage === 'zh' });
+  const cached = lookupCache.read(scoped, kind, lang, clipped.text);
+  if (cached) return combine({ ...cached, query: original, truncated: clipped.truncated });
+  const configured = usesApiKey(scoped)
+    ? Boolean(String(scoped.geminiApiKey || '').trim()) : Boolean(scoped.projectId);
+  if (!configured) {
+    if (offline) return { ...offline, enhancementNote: tr('offlineNoAccount') };
+    return { kind: 'setup', message: tr(usesApiKey(scoped) ? 'errFillKey' : 'errNoProject') };
+  }
+
+  let latest = offline;
+  const controller = new AbortController();
+  let timer;
+  let stop;
+  let timedOut = false;
+  const stopped = new Promise((_, reject) => { stop = reject; });
+  const cancel = () => { controller.abort(); stop(abortError()); };
+  signal?.addEventListener('abort', cancel, { once: true });
+  if (signal?.aborted) cancel();
+  const publish = (result) => {
+    if (controller.signal.aborted) return;
+    latest = combine(result, true);
+    onProgress?.(latest);
+  };
+  try {
+    if (offline) onProgress?.({ ...offline, enhancementPending: true });
+    timer = setTimeout(() => { timedOut = true; cancel(); }, timeoutMs);
+    const result = await Promise.race([
+      cloudLookup(original, scoped, { signal: controller.signal, onProgress: publish }), stopped,
+    ]);
+    throwIfAborted(signal);
+    const final = combine(result);
+    if (offline && !final.aiDictionary && !final.enhancementNote) final.enhancementNote = tr('offlineAiFailed');
+    return final;
+  } catch (error) {
+    // Explicit cancellation belongs to the caller; it is never a successful result.
+    throwIfAborted(signal);
+    if (latest && (latest.translation || latest.dictionary)) {
+      return { ...latest, dictionaryPending: false, enhancementPending: false,
+        enhancementNote: tr(timedOut ? 'enhancementTimeout' : 'enhancementFailed') };
+    }
+    if (timedOut) return { kind: 'error', message: tr('errLookupTimeout') };
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+    controller.abort();
+  }
 }
 
 async function testConnection(settings, signal) {
@@ -723,6 +789,7 @@ async function testConnection(settings, signal) {
 
 module.exports = {
   lookup,
+  lookupLocal,
   testConnection,
   modelUrl,
   clearCache,

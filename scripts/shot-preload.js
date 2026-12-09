@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('fuci', {
   cancelLookup: () => {},
   copy: async () => true,
   speak: async () => ({ ok: false }),
+  lookupLocal: async () => null,
   lookup: async () => ({ kind: 'empty' }),
   setPair: async () => ({ ok: true, settings: {} }),
   applyUpdate: async () => ({ ok: false }),

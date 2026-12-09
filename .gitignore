@@ -10,3 +10,15 @@ dist/
 *credentials*.json
 session.json
 settings.json
+
+# Local credentials, browser state and runtime databases
+client_secret*.json
+*state*.json
+cookies*.json
+.adk/
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.p12
+*.jks
+*.keystore

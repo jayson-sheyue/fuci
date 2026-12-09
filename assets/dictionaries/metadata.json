@@ -1,0 +1,13 @@
+{
+  "name": "ECDICT",
+  "formatVersion": 1,
+  "upstream": "https://github.com/skywind3000/ECDICT",
+  "commit": "39cfb9672c0906b63569e0453c2e6abfb9ab182a",
+  "sourceFile": "ecdict.csv",
+  "sourceSha256": "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc",
+  "databaseSha256": "c56a5cefc2d861b6fdd4ff7dc31bfaf1577c61d7b00bc0d01a05669e4620daab",
+  "entries": 770611,
+  "license": "MIT",
+  "licenseFile": "ECDICT-LICENSE.txt",
+  "notes": "Source senses are not exhaustive. English and Chinese definition lists are independent, not aligned translations."
+}

@@ -1,6 +1,6 @@
 # 浮词 (Fuci)
 
-> **English** — One word should not make you leave the page. **[Quick Start ↓](#step-by-step-setup-guide)** · **[macOS (.dmg)](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-arm64.dmg)** · **[Windows (.zip)](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-win-x64.zip)**
+> **English** — One word should not make you leave the page. **[Quick Start ↓](#step-by-step-setup-guide)** · **[macOS (.dmg)](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-arm64.dmg)** · **[Windows (.zip)](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-win-x64.zip)**
 >
 > **中文** — 查一个词，不该离开正在读的这一页。**[阅读中文说明 →](README.md)**
 >
@@ -26,6 +26,31 @@ You are mid-page in an article, paper, or documentation, and one unfamiliar word
   - **GCP Full Mode (For Google Cloud users)**: Combines `Cloud Translation API` (instant translations), `Vertex AI Gemini` (dictionary entries and phrasing), and `Cloud Text-to-Speech` (natural audio pronunciation). Both credentials can stay saved side by side in Settings with a one-click route switch (`Auto / Full / Lite`).
 - **Instant Local Cache & Local-First Privacy**
   - Completed word and sentence lookups are cached locally on your Mac (up to ~400 recent entries). When the same word appears again on the page, it opens instantly without waiting on the network. Your project ID, API key, tokens, and cache **never leave your Mac**.
+
+---
+
+## v1.5.0: offline meanings first, AI details second
+
+> v1.5.0 adds an offline English–Chinese dictionary, local spelling suggestions and progressive lookup. Download a package above; basic English–Chinese lookup needs no account.
+
+English→Chinese lookup bundles **770,611 ECDICT entries**. Definitions, available pronunciation and word forms work without an account or network. The read-only dictionary adds about **89 MiB** and requires no first-lookup download.
+
+- Local lookup starts on input; only cloud enhancement waits for typing to settle. Editing invalidates the previous request immediately. With a configured cloud account, AI explanations and examples appear in a separate disclosure. A **12-second** cloud deadline preserves available results and offers a retry by searching again.
+- Definitions are no longer truncated to two parts of speech and two senses each. The first four source groups are visible; expand the remainder. The compact header is explicitly labeled as a summary. Original source groupings are preserved.
+- `chile/Chile`, `us/US`, `may/May` and `turkey/Turkey` have separate case corrections and related-word links. Cache keys preserve case; old ambiguous cache entries are invalidated.
+- Word lookup no longer waits for extra pronunciation requests. Missing readings may remain blank. Speaker buttons request cloud speech only when clicked and still require an account and network.
+
+![Local English–Chinese dictionary](docs/en/offline-lookup.png)
+
+**Local spelling suggestions**: For an unlisted English word in EN→ZH, Fuci searches the bundled dictionary for nearby spellings. For example, `deciphor` suggests `decipher`; selecting it displays the offline entry without a cloud request. When suggestions exist, waiting or pressing Enter does not send the original spelling automatically. Use “Search the original” to request it explicitly. Known words are not silently changed. Suggestions also cover cases such as `akknowleage → acknowledge`, with two errors including the prefix. A nearby word form returned by the cloud can also appear as a clickable offline hint.
+
+![Local spelling suggestions](docs/en/spelling-suggestions.png)
+
+![Actual app keyframes: typo to offline meaning](docs/en/offline-spelling.gif)
+
+Offline coverage is limited to English→Chinese dictionary hits. Other directions, missing entries, sentence translation and AI details still use the cloud. Offline Chinese is Simplified; Traditional mode displays a notice and AI follows the selected script. Source coverage is not exhaustive, and AI output may be incorrect. English source definitions are shown independently rather than incorrectly paired with Chinese senses.
+
+See [dictionary provenance, license, rebuild and verification](docs/offline-dictionary.md) for technical details.
 
 ---
 
@@ -69,10 +94,10 @@ Inside **Lookup account**, **GCP full mode** and **AI Studio lite mode** sit sid
 
 ### Step 1: Download & Install
 
-Download the latest release for your platform from the [GitHub Releases page](https://github.com/jayson-sheyue/fuci/releases/tag/v1.4.5):
+Download the latest release for your platform from the [GitHub Releases page](https://github.com/jayson-sheyue/fuci/releases/tag/v1.5.0):
 
 #### 🍎 macOS (Apple Silicon M1 / M2 / M3 / M4, `arm64`)
-1. **[Download fuci-1.4.5-arm64.dmg](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-arm64.dmg)**
+1. **[Download fuci-1.5.0-arm64.dmg](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-arm64.dmg)**
 2. Open the downloaded `.dmg` file and drag **浮词** into your **Applications** folder.
 3. **First Launch on macOS (Bypassing the Unnotarized App Prompt)**:
    Because this open-source app is not notarized by Apple, macOS may show a `“浮词” Not Opened` dialog on first launch. Click **Done** (do **not** click *Move to Trash*), then use either method below:
@@ -84,7 +109,7 @@ Download the latest release for your platform from the [GitHub Releases page](ht
    - **Method B (System Settings)**: After clicking **Done**, open **System Settings → Privacy & Security**, scroll down to the **Security** section, and click **Open Anyway**.
 
 #### 🪟 Windows (Windows 10 / 11 64-bit, `x64` Portable)
-1. **[Download fuci-1.4.5-win-x64.zip](https://github.com/jayson-sheyue/fuci/releases/download/v1.4.5/fuci-1.4.5-win-x64.zip)**
+1. **[Download fuci-1.5.0-win-x64.zip](https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-win-x64.zip)**
 2. Extract the `.zip` archive to any folder (e.g. `D:\Apps\Fuci-win32-x64`).
 3. Double-click **`Fuci.exe`** to launch (if Windows SmartScreen prompts, click **More info → Run anyway**; pairing with **AI Studio Lite Mode** below gives an instant zero-dependency setup).
 
@@ -92,7 +117,7 @@ Download the latest release for your platform from the [GitHub Releases page](ht
 
 ### Step 2: Configure Your Lookup Account (Choose Path 1 or Path 2)
 
-This repository does not bundle any pre-configured project ID, account, or API key. You can set up either **AI Studio Lite Mode** or **GCP Full Mode** (or save both and switch anytime):
+Skip this step for offline English→Chinese lookup. Configure an account for AI details, sentence translation, other directions or speech. This repository does not bundle any pre-configured project ID, account, or API key. You can set up either **AI Studio Lite Mode** or **GCP Full Mode** (or save both and switch anytime):
 
 | Feature | Path 1: AI Studio Lite Mode (Recommended) | Path 2: GCP Full Mode (Full Experience) |
 | :--- | :--- | :--- |

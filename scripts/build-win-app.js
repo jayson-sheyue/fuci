@@ -131,11 +131,13 @@ async function main() {
     fs.mkdirSync(appDir, { recursive: true });
     fs.cpSync(path.join(ROOT, 'src'), path.join(appDir, 'src'), { recursive: true });
     fs.cpSync(path.join(ROOT, 'assets'), path.join(appDir, 'assets'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(appDir, 'LICENSE'));
 
     fs.writeFileSync(path.join(appDir, 'package.json'), `${JSON.stringify({
       name: pkg.name,
       productName: pkg.productName,
       version: pkg.version,
+      license: pkg.license,
       private: true,
       description: pkg.description,
       main: pkg.main,

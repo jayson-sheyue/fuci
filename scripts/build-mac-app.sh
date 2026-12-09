@@ -53,6 +53,7 @@ PLIST="$DIST_APP/Contents/Info.plist"
 APP_DIR="$DIST_APP/Contents/Resources/app"
 mkdir -p "$APP_DIR"
 cp -R "$ROOT/src" "$ROOT/assets" "$APP_DIR/"
+cp "$ROOT/LICENSE" "$APP_DIR/LICENSE"
 node -e '
 const fs = require("fs");
 const pkg = require(process.argv[1]);
@@ -60,6 +61,7 @@ fs.writeFileSync(process.argv[2], JSON.stringify({
   name: pkg.name,
   productName: pkg.productName,
   version: pkg.version,
+  license: pkg.license,
   private: true,
   description: pkg.description,
   main: pkg.main,

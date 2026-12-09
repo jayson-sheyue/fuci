@@ -50,12 +50,10 @@ function sanitizeDictionary(raw, lang) {
   const entries = [];
   const source = Array.isArray(raw.entries) ? raw.entries : [];
   for (const entry of source) {
-    if (entries.length >= 2) break;
     if (!entry || typeof entry !== 'object') continue;
     const senses = [];
     const rawSenses = Array.isArray(entry.senses) ? entry.senses : [];
     for (const sense of rawSenses) {
-      if (senses.length >= 2) break;
       if (!sense || typeof sense !== 'object') continue;
       const examples = [];
       const rawExamples = Array.isArray(sense.examples) ? sense.examples : [];
@@ -65,13 +63,15 @@ function sanitizeDictionary(raw, lang) {
         const text = clean(example.text, 280);
         const translation = clean(example.translation, 280);
         const reading = clean(example.reading, 500);
-        if (text) examples.push({ text, translation, reading });
+        const translationReading = clean(example.translationReading, 500);
+        if (text) examples.push({ text, translation, reading, translationReading });
       }
       const glossZh = clean(sense.glossZh, 180);
       const glossMono = clean(sense.glossMono, 280);
       const glossReading = clean(sense.glossReading, 500);
+      const glossTargetReading = clean(sense.glossTargetReading, 500);
       if (!glossZh && !glossMono && examples.length === 0) continue;
-      senses.push({ glossZh, glossMono, glossReading, examples });
+      senses.push({ glossZh, glossMono, glossReading, glossTargetReading, examples });
     }
     if (senses.length === 0) continue;
     entries.push({

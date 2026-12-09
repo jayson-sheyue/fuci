@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { sanitizeDictionary, sanitizeTokens, firstGloss } = require('../src/main/dictionary');
 
-test('dictionary payload is trimmed to a card-sized entry', () => {
+test('dictionary payload keeps valid meanings and sanitizes invalid rows', () => {
   const result = sanitizeDictionary({
     headword: ' run ',
     phonetic: ' /rʌn/ ',

@@ -38,13 +38,14 @@ test('lookup cache survives restart and skips the network', async () => {
 
     lookupCache.configure(dir);
     const stored = lookupCache.read(settings, 'word', 'en', 'Apple');
-    assert.equal(stored.translation, '苹果');
+    assert.equal(stored, null); // A capitalized query is a different cache entry.
     assert.equal(lookupCache.read(settings, 'word', 'en', 'apple').dictionary.headword, 'apple');
     assert.equal(lookupCache.read({ ...settings, target: 'zh-TW' }, 'word', 'en', 'apple'), null);
 
-    const result = await lookup('Apple', settings, {});
-    assert.equal(result.translation, '苹果');
-    assert.equal(result.query, 'Apple');
+    const result = await lookup('apple', settings, {});
+    assert.equal(result.aiDictionary.headword, 'apple');
+    assert.equal(result.translationEngine, 'offline');
+    assert.equal(result.query, 'apple');
     assert.equal(result.pinned, false);
 
     await assert.rejects(
@@ -92,6 +93,32 @@ test('lookup cache keeps the newest entries', () => {
   } finally {
     lookupCache.clear();
     lookupCache.configure('');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('case-sensitive results stay distinct across restarts and legacy folded caches are discarded', () => {
+  const dir = tempDir();
+  try {
+    lookupCache.configure(dir);
+    lookupCache.put(settings, 'word', 'en', 'chile', { translation: '辣椒' });
+    lookupCache.put(settings, 'word', 'en', 'Chile', { translation: '智利' });
+    lookupCache.flush();
+    lookupCache.configure(dir);
+    assert.equal(lookupCache.read(settings, 'word', 'en', 'chile').translation, '辣椒');
+    assert.equal(lookupCache.read(settings, 'word', 'en', 'Chile').translation, '智利');
+    assert.equal(lookupCache.find(settings, 'Chile').translation, '智利');
+    assert.equal(lookupCache.read(settings, 'word', 'en', 'CHILE'), null);
+    lookupCache.flush();
+    const cacheFile = path.join(dir, 'lookup-cache.json');
+    const old = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    old.version = 3;
+    fs.writeFileSync(cacheFile, JSON.stringify(old));
+    lookupCache.configure(dir);
+    assert.equal(lookupCache.read(settings, 'word', 'en', 'chile'), null);
+    assert.equal(lookupCache.read(settings, 'word', 'en', 'Chile'), null);
+  } finally {
+    lookupCache.clear(); lookupCache.configure('');
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

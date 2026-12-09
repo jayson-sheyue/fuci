@@ -544,6 +544,33 @@ kbd[hidden],
 .settings-nav .chev { color: var(--faint); font-size: 18px; line-height: 1; }
 .help-fold { margin-top: 14px; }
 .help-fold summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+
+.dictionary-more, .ai-supplement { margin: 14px 0; }
+.dictionary-more > summary, .ai-supplement > summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 13px;
+  padding: 8px 0;
+}
+.source-definitions { white-space: pre-wrap; font-size: 13px; line-height: 1.65; }
+.lookup-source { margin: 12px 0 6px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.summary-label { margin: 8px 0 -8px; font-size: 12px; color: var(--muted); }
+.spelling-original { margin: 16px 0 8px; font-size: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.spelling-question { margin: 12px 0 8px; font-size: 14px; }
+.spelling-choices { display: grid; gap: 6px; }
+.spelling-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--field);
+  color: var(--ink); padding: 10px 12px; text-align: left; cursor: pointer; }
+.spelling-choice strong { color: var(--accent); font-size: 18px; }
+.spelling-choice span { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.spelling-choice:hover, .spelling-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.spelling-original-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.spelling-recovery { margin: 14px 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--field); }
+.spelling-recovery > p { margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
+.ai-supplement { border-top: 1px solid var(--line); padding-top: 8px; }
+.related-words { font-size: 12px; color: var(--muted); }
+.related-word { border: 0; padding: 4px 6px; color: var(--ink); background: transparent;
+  text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .help-fold .help { margin-top: 8px; }
 [data-settings-page][hidden] { display: none; }
 
