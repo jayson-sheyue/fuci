@@ -53,6 +53,7 @@
 来源、许可、可重建导入命令和验证方法见 [离线词典说明](docs/offline-dictionary.md)。
 
 已在 Windows Server 2022 / 2025 上用正式发行包验证离线词库和拼写建议，检查过程见 [Windows 验证记录](docs/windows-verification.md)。
+每次发布新版 Release 后会自动验证该版本的 Windows 安装包，重点覆盖离线词库、拼写建议和大小写区分；也可手动指定标签复查。
 
 ---
 

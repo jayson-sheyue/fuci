@@ -23,10 +23,17 @@ const report = { result: 'RUNNING', version, commit, platform: process.platform,
   architecture: process.arch, os: os.release(), checks: [], timings: {} };
 const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const database = path.join(appRoot, 'assets/dictionaries/ecdict.sqlite');
+const metadata = require(path.join(appRoot, 'assets/dictionaries/metadata.json'));
 const databaseHash = hash(database);
 assert.equal(require(path.join(appRoot, 'package.json')).version, version);
 assert.equal(require(path.join(appRoot, 'revision.json')).commit, commit);
-assert.equal(databaseHash, require(path.join(appRoot, 'assets/dictionaries/metadata.json')).databaseSha256);
+assert(Number.isSafeInteger(metadata.entries) && metadata.entries > 0);
+assert.equal(databaseHash, metadata.databaseSha256);
+if (process.env.FUCI_VERIFY_DICTIONARY_SHA) {
+  assert.equal(databaseHash, process.env.FUCI_VERIFY_DICTIONARY_SHA, 'dictionary must match the release tag source');
+  assert.equal(metadata.entries, Number(process.env.FUCI_VERIFY_DICTIONARY_ENTRIES));
+}
+report.dictionary = { entries: metadata.entries, sha256: databaseHash };
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'fuci-synthetic-profile-'));
 fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({
@@ -90,6 +97,8 @@ async function launch(inspect) {
   const env = { ...process.env, NODE_ENV: 'test', FUCI_TEST_DATA: profile };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.GOOGLE_APPLICATION_CREDENTIALS;
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
   const child = spawn(executable, [`--remote-debugging-port=${rendererPort}`,
     `--inspect=127.0.0.1:${mainPort}`, '--host-resolver-rules=MAP * ~NOTFOUND'],
   { env, cwd: os.tmpdir(), stdio: ['ignore', 'pipe', 'pipe'] });
@@ -122,7 +131,7 @@ async function launch(inspect) {
     const runtime = await main.evaluate(`({platform: process.platform, arch: process.arch,
       versions: process.versions, appPath: process.mainModule.require('electron').app.getAppPath()})`);
     assert.equal(runtime.platform, process.platform);
-    assert.equal(runtime.arch, 'x64' === process.arch ? 'x64' : process.arch);
+    assert.equal(runtime.arch, process.arch);
     assert.equal(path.resolve(runtime.appPath), appRoot);
     report.runtime = runtime;
     await inspect(renderer, main);
@@ -158,8 +167,8 @@ async function launch(inspect) {
         try { return {count:db.prepare('SELECT count(*) AS n FROM entries').get().n,
           integrity:db.prepare('PRAGMA quick_check').get().quick_check}; } finally { db.close(); }
       })()`);
-      assert.equal(db.count, 770611); assert.equal(db.integrity, 'ok');
-      check('bundled Electron node:sqlite opens all 770611 entries read-only and passes quick_check');
+      assert.equal(db.count, metadata.entries); assert.equal(db.integrity, 'ok');
+      check(`bundled Electron node:sqlite opens all ${metadata.entries} entries read-only and passes quick_check`);
       await main.evaluate(`globalThis.__probeCalls = 0;
         process.mainModule.require('./http').setFetchImplementation(async () => {
           globalThis.__probeCalls++; throw new Error('Controlled offline verification');
@@ -289,6 +298,8 @@ async function launch(inspect) {
     console.error(error);
   } finally {
     fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+      `Result: **${report.result}** (${report.checks.length} check groups, ${report.platform}/${report.architecture})\n\n`);
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     console.log(JSON.stringify(report, null, 2));
   }

@@ -1,11 +1,26 @@
 name: Verify Windows release
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to verify (blank: latest published stable release)'
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      release_tag:
+        description: 'Published release tag to verify'
+        required: true
+        type: string
   push:
     branches: [main]
     paths:
       - scripts/verify-desktop-package.cjs
+      - scripts/prepare-windows-release.cjs
+      - test/windows-release.test.js
       - .github/workflows/verify-windows-release.yml
 
 permissions:
@@ -21,32 +36,32 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Download and verify the published v1.5.0 ZIP
+      - name: Test release selection and identity checks
+        run: node --test test/windows-release.test.js
+      - name: Resolve this release and verify its Windows ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FUCI_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: node scripts/prepare-windows-release.cjs
+      - name: Extract into a path with spaces and Chinese characters
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'fuci-1.5.0-win-x64.zip'
-          Invoke-WebRequest 'https://github.com/jayson-sheyue/fuci/releases/download/v1.5.0/fuci-1.5.0-win-x64.zip' -OutFile $archive
-          $expected = 'b3de94f8fa48dd05a90bdebff883848ddda7650438f2938b2bfc2c8be90c0cd4'
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
-            throw 'Published ZIP SHA-256 mismatch'
-          }
           $destination = Join-Path $env:RUNNER_TEMP '浮词 Windows 离线验证'
-          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          Expand-Archive -LiteralPath $env:FUCI_VERIFY_ARCHIVE -DestinationPath $destination
           $bundle = Join-Path $destination 'Fuci-win32-x64'
           "FUCI_VERIFY_BUNDLE=$bundle" >> $env:GITHUB_ENV
-          New-Item -ItemType Directory -Force 'windows-verification' | Out-Null
-          @{sha256=$expected;source='published v1.5.0 ZIP';runner='${{ matrix.os }}';extractionPath=$destination} |
-            ConvertTo-Json | Out-File 'windows-verification/asset.json'
       - name: Run the actual released Fuci.exe without outbound network access
         shell: pwsh
         run: |
           $rule = 'Fuci release offline verification'
           New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Enabled True -Program (Join-Path $env:FUCI_VERIFY_BUNDLE 'Fuci.exe') | Out-Null
           try {
-            node scripts/verify-desktop-package.cjs "$env:FUCI_VERIFY_BUNDLE" '1.5.0' '0ef9f43d92cba9cd1438cda8e7e692ecdd6f8946' windows-verification
+            node scripts/verify-desktop-package.cjs "$env:FUCI_VERIFY_BUNDLE" "$env:FUCI_VERIFY_VERSION" "$env:FUCI_VERIFY_COMMIT" windows-verification
             if ($LASTEXITCODE -ne 0) { throw 'Released executable verification failed' }
           } finally {
             Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
@@ -55,7 +70,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuci-v1.5.0-${{ matrix.os }}
+          name: fuci-${{ env.FUCI_VERIFY_TAG || 'unresolved' }}-${{ matrix.os }}
           path: windows-verification/
           if-no-files-found: error
           retention-days: 14
